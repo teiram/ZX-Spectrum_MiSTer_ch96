@@ -20,7 +20,7 @@
 
 module emu
 (
-	`include "sys/emu_ports.vh"
+	`include "template/sys/emu_ports.vh"
 );
 
 assign USER_OUT = '1;
@@ -39,6 +39,12 @@ assign VGA_DISABLE = 0;
 assign HDMI_FREEZE = 0;
 assign HDMI_BLACKOUT = 0;
 assign HDMI_BOB_DEINT = 0;
+
+// SDRAM pins are unused on Ch96; PSRAM replaces SDRAM in this build.
+assign SDRAM_DQ = 'z;
+assign SDRAM_A  = '0;
+assign SDRAM_BA = '0;
+assign {SDRAM_CLK, SDRAM_CKE, SDRAM_nCS, SDRAM_nCAS, SDRAM_nRAS, SDRAM_nWE, SDRAM_DQML, SDRAM_DQMH} = '0;
 
 localparam ARCH_ZX48  = 5'b011_00; // ZX 48
 localparam ARCH_ZX128 = 5'b000_01; // ZX 128/+2
@@ -144,6 +150,34 @@ pll pll
 	.outclk_1(clk_56),
 	.locked(locked)
 );
+
+// Dedicated PSRAM PLL.  The ZX core PLL is static, but this stays separate so
+// PSRAM clocking and capture calibration are independent of core clocking.
+wire psram_locked;
+wire clk_ram;
+wire clk_cap;
+wire psram_phase_en, psram_updn, psram_phase_done;
+wire [4:0] psram_cntsel;
+wire psram_cal_done, psram_cal_fail, psram_cal_busy;
+wire [63:0] psram_cal_status;
+wire psram_cal_ready;
+
+psram_pll psram_pll
+(
+	.refclk(CLK_50M),
+	.rst(0),
+	.outclk_0(),
+	.outclk_1(clk_ram),
+	.outclk_2(clk_cap),
+	.locked(psram_locked),
+	.phase_en(psram_phase_en),
+	.scanclk(CLK_50M),
+	.updn(psram_updn),
+	.cntsel(psram_cntsel),
+	.phase_done(psram_phase_done)
+);
+
+wire psram_init = ~(locked && psram_locked);
 
 
 reg  ce_7mp;
@@ -375,7 +409,7 @@ wire        nBUSACK;
 wire        nINT;
 wire        nBUSRQ = ~ioctl_download;
 wire        dan_reset, dan_nmi_n;
-wire        reset_core = buttons[1] | status[0] | status[63] | cold_reset | warm_reset | shdw_reset | Fn[10] | mmc_reset;
+wire        reset_core = buttons[1] | status[0] | status[63] | cold_reset | warm_reset | shdw_reset | Fn[10] | mmc_reset | psram_init | ~psram_cal_ready;
 wire        reset  = reset_core | dan_reset;
 
 wire        cold_reset =((mod[2:1] == 1) & Fn[11]) | init_reset | arch_reset | snap_reset | mmc_reset;
@@ -534,11 +568,35 @@ always_comb begin
 	end
 end
 
-sdram ram
+psram_sdram_zx ram
 (
-	.*,
-	.init(~locked),
-	.clk(clk_sys),
+	.PSRAM_SCLK(PSRAM_SCLK),
+	.PSRAM_CE_N(PSRAM_CE_N),
+	.PSRAM_SIO_OUT(PSRAM_SIO_OUT),
+	.PSRAM_SIO_OE(PSRAM_SIO_OE),
+	.PSRAM_SIO_IN(PSRAM_SIO_IN),
+
+	.PSRAM2_SCLK(PSRAM2_SCLK),
+	.PSRAM2_CE_N(PSRAM2_CE_N),
+	.PSRAM2_SIO_OUT(PSRAM2_SIO_OUT),
+	.PSRAM2_SIO_OE(PSRAM2_SIO_OE),
+	.PSRAM2_SIO_IN(PSRAM2_SIO_IN),
+
+	.init(psram_init),
+	.clk(clk_ram),
+	.clk_ref(clk_sys),
+	.clk_cap(clk_cap),
+	.scanclk(CLK_50M),
+	.pll_phase_done(psram_phase_done),
+	.pll_phase_en(psram_phase_en),
+	.pll_updn(psram_updn),
+	.pll_cntsel(psram_cntsel),
+	.cal_done(psram_cal_done),
+	.cal_fail(psram_cal_fail),
+	.cal_busy(psram_cal_busy),
+	.cal_status(psram_cal_status),
+	.cal_ready(psram_cal_ready),
+
 	.dout(ram_dout),
 	.din (ram_din),
 	.addr(ram_addr),
