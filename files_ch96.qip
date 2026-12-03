@@ -34,9 +34,6 @@ set_global_assignment -name SYSTEMVERILOG_FILE rtl/pzxplayer.sv
 set_global_assignment -name VERILOG_FILE rtl/mouse.v
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/keyboard.sv
 set_global_assignment -name SYSTEMVERILOG_FILE "ZX-Spectrum.sv"
-set_global_assignment -name SYSTEMVERILOG_FILE rtl/psram.sv
-set_global_assignment -name SYSTEMVERILOG_FILE rtl/psram_cal3.sv
-set_global_assignment -name SYSTEMVERILOG_FILE rtl/psram_dps.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/psram_sdram_zx.sv
 set_global_assignment -name QIP_FILE rtl/pll/psram_pll.qip
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/pll/psram_pll.v
